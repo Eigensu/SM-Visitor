@@ -285,3 +285,21 @@ def test_a_failed_upload_is_reported_not_swallowed(monkeypatch):
 
     assert ok is False
     assert "connection reset" in error
+
+
+def test_a_saved_notification_gets_a_fresh_link_rather_than_the_expired_one(
+    r2_refs, monkeypatch
+):
+    import services.serializers.notification as serializer
+
+    monkeypatch.setattr(serializer, "to_delivery_url", r2_refs.to_delivery_url)
+    monkeypatch.setattr(serializer, "normalize_photo_ref", r2_refs.normalize_photo_ref)
+    # What an event saved hours ago holds: a link signed back then.
+    stale = _sign(KEY, 1_000_000_000)
+    served = serializer.serialize_notification(
+        {"_id": "n1", "title": "Entry Request", "data": {"photo_url": stale, "visitor_name": "A"}}
+    )
+
+    assert served["data"]["photo_url"] == r2_refs.to_delivery_url(KEY)
+    assert served["data"]["photo_url"] != stale
+    assert served["data"]["visitor_name"] == "A"
