@@ -26,6 +26,9 @@ Pillow==11.1.0
 
 # Cloud Storage
 cloudinary==1.41.0
+# Cloudflare R2 speaks the S3 API. Held below 1.36, which began sending new
+# default checksum headers that R2 did not accept when they shipped.
+boto3==1.35.99
 
 # Utilities
 python-dateutil==2.9.0

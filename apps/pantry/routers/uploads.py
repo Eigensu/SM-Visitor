@@ -1,5 +1,5 @@
 """
-Photo Upload Router - stores all new uploads in Cloudinary.
+Photo Upload Router - stores all new uploads on the configured image host.
 GET endpoints retain GridFS backward-compat for pre-migration records.
 """
 
@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from middleware.auth import get_current_user, get_current_guard, require_role
 from utils.storage import photo_storage
 from utils.photo_urls import to_delivery_url
-from config import PANTRY_URL, PHOTO_SIGNING_SECRET
+from config import PANTRY_URL, PHOTO_PROVIDER, PHOTO_SIGNING_SECRET
 import hmac
 import hashlib
 from datetime import datetime
@@ -40,7 +40,7 @@ class PhotoUploadResponse(BaseModel):
     message: str
 
 
-# ── Upload endpoints (Cloudinary) ────────────────────────────────────────────
+# ── Upload endpoints (image host) ────────────────────────────────────────────
 
 @router.post("/photo/regular", response_model=PhotoUploadResponse)
 @router.post("/photo/regular-visitor", response_model=PhotoUploadResponse)
@@ -48,7 +48,7 @@ async def upload_regular_visitor_photo(
     photo: UploadFile = File(...),
     _current_user: dict = Depends(get_current_guard),
 ):
-    """Upload a regular visitor photo to Cloudinary."""
+    """Upload a regular visitor photo to the image host."""
     if photo.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Only JPEG and PNG images are allowed")
@@ -64,8 +64,8 @@ async def upload_regular_visitor_photo(
 
     return PhotoUploadResponse(
         photo_url=to_delivery_url(storage_key),
-        storage_type="cloudinary",
-        message="Photo uploaded to Cloudinary",
+        storage_type=PHOTO_PROVIDER,
+        message="Photo uploaded",
     )
 
 
@@ -74,7 +74,7 @@ async def upload_new_visitor_photo(
     photo: UploadFile = File(...),
     _current_user: dict = Depends(get_current_guard),
 ):
-    """Upload a new visitor photo to Cloudinary."""
+    """Upload a new visitor photo to the image host."""
     if photo.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Only JPEG and PNG images are allowed")
@@ -90,8 +90,8 @@ async def upload_new_visitor_photo(
 
     return PhotoUploadResponse(
         photo_url=to_delivery_url(storage_key),
-        storage_type="cloudinary",
-        message="Photo uploaded to Cloudinary",
+        storage_type=PHOTO_PROVIDER,
+        message="Photo uploaded",
     )
 
 
@@ -100,7 +100,7 @@ async def upload_id_card_photo(
     photo: UploadFile = File(...),
     _current_user: dict = Depends(get_current_guard),
 ):
-    """Upload an ID card photo to Cloudinary."""
+    """Upload an ID card photo to the image host."""
     if photo.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Only JPEG and PNG images are allowed")
@@ -116,8 +116,8 @@ async def upload_id_card_photo(
 
     return PhotoUploadResponse(
         photo_url=to_delivery_url(storage_key),
-        storage_type="cloudinary",
-        message="ID card photo uploaded to Cloudinary",
+        storage_type=PHOTO_PROVIDER,
+        message="ID card photo uploaded",
     )
 
 

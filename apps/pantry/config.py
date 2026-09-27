@@ -47,7 +47,7 @@ S3_SECRET_KEY = os.getenv("S3_SECRET_KEY", "")
 # the first time.
 PHOTO_PROVIDER = os.getenv("PHOTO_PROVIDER", "cloudinary").strip().lower()
 
-SUPPORTED_PHOTO_PROVIDERS = ("cloudinary",)
+SUPPORTED_PHOTO_PROVIDERS = ("cloudinary", "r2")
 
 if PHOTO_PROVIDER not in SUPPORTED_PHOTO_PROVIDERS:
     # Fail at boot rather than on the first photo somebody tries to load.
@@ -55,6 +55,36 @@ if PHOTO_PROVIDER not in SUPPORTED_PHOTO_PROVIDERS:
         f"PHOTO_PROVIDER={PHOTO_PROVIDER!r} is not supported. "
         f"Expected one of: {', '.join(SUPPORTED_PHOTO_PROVIDERS)}"
     )
+
+# Cloudflare R2. The bucket stays private: photos are only ever reached through
+# a signed link the API hands out, which expires. See utils/r2_signing.py.
+R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "").strip()
+R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "").strip()
+R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "").strip()
+R2_BUCKET = os.getenv("R2_BUCKET", "").strip()
+# Signed links are pinned to windows of this length so a photo keeps the same
+# URL - and stays in the browser cache - for the whole window. Each link is
+# valid for between one and two windows.
+R2_SIGNED_URL_WINDOW_SECONDS = int(os.getenv("R2_SIGNED_URL_WINDOW_SECONDS", "3600"))
+
+if PHOTO_PROVIDER == "r2":
+    _missing_r2 = [
+        name
+        for name, value in (
+            ("R2_ACCOUNT_ID", R2_ACCOUNT_ID),
+            ("R2_ACCESS_KEY_ID", R2_ACCESS_KEY_ID),
+            ("R2_SECRET_ACCESS_KEY", R2_SECRET_ACCESS_KEY),
+            ("R2_BUCKET", R2_BUCKET),
+        )
+        if not value
+    ]
+    if _missing_r2:
+        # Without these every photo would render as a broken image, so refuse
+        # to start instead.
+        raise RuntimeError(f"PHOTO_PROVIDER=r2 requires {', '.join(_missing_r2)}")
+    # R2 refuses a signed link that claims to live longer than a week.
+    if not 0 < R2_SIGNED_URL_WINDOW_SECONDS <= 7 * 24 * 60 * 60 // 2:
+        raise RuntimeError("R2_SIGNED_URL_WINDOW_SECONDS must be between 1 and 302400")
 
 # Cloudinary Configuration
 CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "")
@@ -78,6 +108,16 @@ CLOUDINARY_RETIRED_CLOUD_NAMES = {
 # storage and delivery credits for pixels nobody sees.
 CLOUDINARY_UPLOAD_MAX_DIMENSION = int(os.getenv("CLOUDINARY_UPLOAD_MAX_DIMENSION", "1280"))
 CLOUDINARY_UPLOAD_QUALITY = os.getenv("CLOUDINARY_UPLOAD_QUALITY", "auto:good")
+
+# R2 stores exactly the bytes it is given, so the API does the downscaling
+# Cloudinary did on the way in. Same cap, so photos look the same either way.
+PHOTO_UPLOAD_MAX_DIMENSION = int(
+    os.getenv("PHOTO_UPLOAD_MAX_DIMENSION", str(CLOUDINARY_UPLOAD_MAX_DIMENSION))
+)
+PHOTO_UPLOAD_JPEG_QUALITY = int(os.getenv("PHOTO_UPLOAD_JPEG_QUALITY", "82"))
+# Folder new storage keys are created under. Defaults to the Cloudinary folder
+# so keys keep the one shape whichever host wrote them.
+PHOTO_KEY_PREFIX = os.getenv("PHOTO_KEY_PREFIX", CLOUDINARY_FOLDER).strip("/")
 
 # CORS
 DEFAULT_ALLOWED_ORIGINS = [
