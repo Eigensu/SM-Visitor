@@ -1,5 +1,6 @@
 """
-Photo storage utility - uploads to Cloudinary for permanent storage.
+Photo storage utility - uploads to the configured image host (Cloudinary or
+Cloudflare R2) for permanent storage.
 GridFS read methods are kept for the migration script and backward compat.
 """
 import asyncio
@@ -7,7 +8,16 @@ import io
 import os
 import uuid
 
-from config import LOCAL_STORAGE_PATH
+from config import LOCAL_STORAGE_PATH, PHOTO_PROVIDER
+
+
+def _photo_host():
+    """The upload client for PHOTO_PROVIDER. Both expose the same interface."""
+    if PHOTO_PROVIDER == "r2":
+        from utils.r2_storage import r2_storage
+        return r2_storage
+    from utils.cloudinary_storage import cloudinary_storage
+    return cloudinary_storage
 
 
 class PhotoUploadError(Exception):
@@ -21,15 +31,15 @@ class PhotoUploadError(Exception):
 
 
 class PhotoStorage:
-    """Handles photo storage via Cloudinary. GridFS reads kept for migration."""
+    """Handles photo storage via the configured host. GridFS reads kept for migration."""
 
     def __init__(self):
         self.local_buffer_path = os.path.join(LOCAL_STORAGE_PATH, "buffer")
         os.makedirs(self.local_buffer_path, exist_ok=True)
 
-    async def _upload_to_cloudinary(self, photo_data: bytes, filename: str) -> str:
+    async def _upload(self, photo_data: bytes, filename: str) -> str:
         """
-        Upload bytes to Cloudinary and return the storage key to persist.
+        Upload bytes to the image host and return the storage key to persist.
 
         A failure here is reported, never worked around. This used to fall back
         to writing the file into the local buffer directory and returning a
@@ -39,23 +49,22 @@ class PhotoStorage:
         outage turned into permanently lost photos with nothing in the UI to
         show for it. Failing loudly costs the guard one retake instead.
         """
-        from utils.cloudinary_storage import cloudinary_storage
         unique_id = f"{uuid.uuid4().hex}_{os.path.splitext(filename)[0]}"
         success, result = await asyncio.to_thread(
-            cloudinary_storage.upload_photo, photo_data, f"{unique_id}.jpg", unique_id
+            _photo_host().upload_photo, photo_data, f"{unique_id}.jpg", unique_id
         )
         if not success:
-            print(f"[PhotoStorage] Cloudinary upload failed: {result}")
+            print(f"[PhotoStorage] Upload to {PHOTO_PROVIDER} failed: {result}")
             raise PhotoUploadError(result)
         return result
 
     async def save_regular_visitor_photo(self, photo_data: bytes, filename: str) -> str:
         """Upload a regular visitor photo. Returns the storage key to persist."""
-        return await self._upload_to_cloudinary(photo_data, filename)
+        return await self._upload(photo_data, filename)
 
     async def save_new_visitor_photo_buffer(self, photo_data: bytes, filename: str) -> str:
         """Upload a new visitor photo. Returns the storage key to persist."""
-        return await self._upload_to_cloudinary(photo_data, filename)
+        return await self._upload(photo_data, filename)
 
     # ── Backward-compat GridFS reads (used by migration script) ──────────────
 
@@ -111,7 +120,7 @@ class PhotoStorage:
             return False
 
     async def delete_regular_visitor_photo(self, file_id_or_url: str) -> bool:
-        """Delete from Cloudinary (storage key or URL) or GridFS (24-char hex ID)."""
+        """Delete from the image host (storage key or URL) or GridFS (24-char hex ID)."""
         from utils.photo_urls import is_storage_key, storage_key_from_url
 
         public_id = (
@@ -120,6 +129,9 @@ class PhotoStorage:
             else storage_key_from_url(file_id_or_url)
         )
         if public_id:
+            if PHOTO_PROVIDER == "r2":
+                from utils.r2_storage import r2_storage
+                return await asyncio.to_thread(r2_storage.delete, public_id)
             try:
                 import cloudinary.uploader
                 await asyncio.to_thread(cloudinary.uploader.destroy, public_id)

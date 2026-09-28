@@ -1854,7 +1854,7 @@ async def get_visit_details(
         "qr_token": visit.get("qr_token"),
         "id_type": visit.get("id_type"),
         "id_number": visit.get("id_number"),
-        "id_photo_url": visit.get("id_photo_url"),
+        "id_photo_url": to_delivery_url(visit.get("id_photo_url")),
         "vehicle_number": visit.get("vehicle_number"),
         "vehicle_type": visit.get("vehicle_type"),
         "approved_at": approved_at.isoformat() if isinstance(approved_at, datetime) else None,

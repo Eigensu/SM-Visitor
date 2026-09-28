@@ -29,7 +29,13 @@ from config import (
     CLOUDINARY_CLOUD_NAME,
     CLOUDINARY_RETIRED_CLOUD_NAMES,
     PHOTO_PROVIDER,
+    R2_ACCESS_KEY_ID,
+    R2_ACCOUNT_ID,
+    R2_BUCKET,
+    R2_SECRET_ACCESS_KEY,
+    R2_SIGNED_URL_WINDOW_SECONDS,
 )
+from utils.r2_signing import key_from_r2_url, signed_get_url
 
 _CLOUDINARY_URL_RE = re.compile(
     r"^https?://res\.cloudinary\.com/(?P<cloud>[^/]+)/", re.IGNORECASE
@@ -99,12 +105,19 @@ def cloudinary_cloud_name(photo_url: Optional[str]) -> Optional[str]:
 
 def storage_key_from_url(photo_url: Optional[str]) -> Optional[str]:
     """
-    Pull the storage key out of a Cloudinary delivery URL.
+    Pull the storage key out of a delivery URL for this deployment.
 
-    Strips the transformation and version segments that may sit between
-    `/upload/` and the public id, plus the file extension, leaving the folder
-    path and public id that identify the asset with any provider.
+    Understands a signed link to the configured R2 bucket - the apps send the
+    URL an upload returned back when they create a visit, and it expires - and
+    any Cloudinary delivery URL. For Cloudinary, strips the transformation and
+    version segments that may sit between `/upload/` and the public id, plus
+    the file extension, leaving the folder path and public id that identify
+    the asset with any provider.
     """
+    r2_key = key_from_r2_url(photo_url, account_id=R2_ACCOUNT_ID, bucket=R2_BUCKET)
+    if r2_key:
+        return r2_key
+
     if not cloudinary_cloud_name(photo_url):
         return None
 
@@ -174,6 +187,17 @@ def to_delivery_url(value: Optional[str]) -> Optional[str]:
         return (
             f"https://res.cloudinary.com/{CLOUDINARY_CLOUD_NAME}"
             f"{_CLOUDINARY_DELIVERY_PATH}{value}"
+        )
+
+    if PHOTO_PROVIDER == "r2":
+        # config.py refuses to boot with R2 selected and any of these unset.
+        return signed_get_url(
+            value,
+            account_id=R2_ACCOUNT_ID,
+            bucket=R2_BUCKET,
+            access_key_id=R2_ACCESS_KEY_ID,
+            secret_access_key=R2_SECRET_ACCESS_KEY,
+            window_seconds=R2_SIGNED_URL_WINDOW_SECONDS,
         )
 
     # config.py rejects an unsupported provider at boot, so this is only

@@ -320,8 +320,10 @@ async def create_regular_visitor(
             photo_data, photo.filename or "visitor_photo.jpg"
         )
     elif request.photo_id:
-        # Backward compatibility: allow legacy clients that pass photo_id from upload endpoint
-        photo_key = normalize_photo_file_id(request.photo_id)
+        # Backward compatibility: allow legacy clients that pass photo_id from upload endpoint.
+        # That may be the delivery URL the upload returned, which on R2 expires,
+        # so reduce it to the key before it is stored.
+        photo_key = normalize_photo_ref(normalize_photo_file_id(request.photo_id))
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
