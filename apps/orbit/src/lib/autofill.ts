@@ -124,7 +124,10 @@ export const searchOrbitAutofillRecords = (
 };
 
 export const fetchFileFromUrl = async (url: string, filename: string) => {
-  const response = await fetch(url);
+  // Skip the HTTP cache. Cards show the same signed photo link through <img>,
+  // which requests it without an Origin, so the cached copy has no CORS
+  // header and would make this fetch fail.
+  const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch ${url}`);
   }
