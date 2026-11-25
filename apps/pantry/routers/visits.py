@@ -409,7 +409,9 @@ async def scan_qr_code(
                 "owner_id": temp_qr["owner_id"],
                 "purpose": "Guest visit",
                 "visitor_type": "temporary",
-                "expires_at": temp_qr["expires_at"].isoformat(),
+                # MongoDB hands back a naive datetime; without an explicit UTC
+                # offset the app would read this as local time.
+                "expires_at": normalize_datetime(temp_qr["expires_at"]).isoformat(),
             },
         )
 
@@ -553,7 +555,7 @@ async def start_visit(
             if (
                 not temp_qr
                 or temp_qr.get("used_at")
-                or get_utc_now() > temp_qr["expires_at"]
+                or get_utc_now() > normalize_datetime(temp_qr["expires_at"])
             ):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
