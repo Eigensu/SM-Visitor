@@ -7,6 +7,7 @@ import { GlassCard } from "@/components/shared/GlassCard";
 import { Button, Spinner } from "@sm-visitor/ui";
 import { Plus, User, QrCode, Trash2, Calendar, Clock, Shield, Info } from "lucide-react";
 import { visitorsAPI } from "@/lib/api";
+import { useStore } from "@/lib/store";
 import SecureImage from "@/components/ui/SecureImage";
 import toast from "react-hot-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +22,7 @@ const CATEGORY_ICONS: Record<string, string> = {
   car_wash: "🧼",
   dog_walker: "🐕",
   cleaner: "✨",
+  supervisor: "👤",
   other: "📋",
 };
 
@@ -33,6 +35,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   car_wash: "Car Wash",
   dog_walker: "Dog Walker",
   cleaner: "Cleaner",
+  supervisor: "Supervisor",
   other: "Other",
 };
 
@@ -64,6 +67,8 @@ type RegularVisitor = {
   id_card_photo_needs_reupload?: boolean;
   category?: string;
   category_label?: string;
+  created_by?: string;
+  assigned_owner_id?: string | null;
   default_purpose?: string | null;
   created_at?: string;
   approval_status?: string;
@@ -85,11 +90,15 @@ const getVisitorId = (visitor: RegularVisitor): string => visitor._id || visitor
 
 export default function RegularVisitorsPage() {
   const router = useRouter();
+  const ownerId = useStore((state) => state.user?.id);
   const [visitors, setVisitors] = useState<RegularVisitor[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [qrVisitor, setQrVisitor] = useState<RegularVisitor | null>(null);
   const [infoVisitor, setInfoVisitor] = useState<RegularVisitor | null>(null);
+
+  const canManageVisitor = (visitor: RegularVisitor) =>
+    Boolean(ownerId && (visitor.created_by === ownerId || visitor.assigned_owner_id === ownerId));
 
   const fetchVisitors = async () => {
     try {
@@ -189,7 +198,9 @@ export default function RegularVisitorsPage() {
                   className="h-16 w-16 rounded-full object-cover ring-2 ring-primary/20"
                   width={64}
                   unavailable={Boolean(visitor.photo_needs_reupload)}
-                  reupload={{ visitorId: getVisitorId(visitor) }}
+                  reupload={
+                    canManageVisitor(visitor) ? { visitorId: getVisitorId(visitor) } : undefined
+                  }
                   onReuploaded={(photoUrl) =>
                     handlePhotoReuploaded(getVisitorId(visitor), photoUrl)
                   }
@@ -274,14 +285,16 @@ export default function RegularVisitorsPage() {
                 <Info className="mr-2 h-4 w-4" />
                 View Info
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={() => handleDelete(getVisitorId(visitor))}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              {canManageVisitor(visitor) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                  onClick={() => handleDelete(getVisitorId(visitor))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
             </div>
           </GlassCard>
         ))}
@@ -375,7 +388,11 @@ export default function RegularVisitorsPage() {
                     className="h-20 w-20 rounded-full object-cover ring-2 ring-primary/20"
                     width={80}
                     unavailable={Boolean(infoVisitor.photo_needs_reupload)}
-                    reupload={{ visitorId: getVisitorId(infoVisitor) }}
+                    reupload={
+                      canManageVisitor(infoVisitor)
+                        ? { visitorId: getVisitorId(infoVisitor) }
+                        : undefined
+                    }
                     onReuploaded={(photoUrl) =>
                       handlePhotoReuploaded(getVisitorId(infoVisitor), photoUrl)
                     }
@@ -404,10 +421,11 @@ export default function RegularVisitorsPage() {
                     width={640}
                     height={360}
                     unavailable={Boolean(infoVisitor.id_card_photo_needs_reupload)}
-                    reupload={{
-                      visitorId: getVisitorId(infoVisitor),
-                      field: "id_card",
-                    }}
+                    reupload={
+                      canManageVisitor(infoVisitor)
+                        ? { visitorId: getVisitorId(infoVisitor), field: "id_card" }
+                        : undefined
+                    }
                     onReuploaded={(photoUrl) =>
                       handlePhotoReuploaded(getVisitorId(infoVisitor), photoUrl, "id_card")
                     }

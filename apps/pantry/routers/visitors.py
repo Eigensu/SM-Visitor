@@ -844,19 +844,26 @@ async def reject_regular_visitor(
 
 @router.get("/regular", response_model=List[VisitorResponse])
 async def get_regular_visitors(current_user: dict = Depends(get_current_owner)):
-    """
-    Get all regular visitors for the current owner
-    Used by Horizon visitors page
-    """
+    """List active profiles the owner created or received through guard approval."""
     visitors_collection = get_visitors_collection()
-    user_id = get_user_id(current_user)
+    owner_ids = get_owner_id_variants(get_user_id(current_user))
+    owner_access_filter = await build_owner_regular_access_filter(current_user)
 
     visitors = (
         await visitors_collection.find(
             {
-                "created_by": {"$in": [user_id, ObjectId(user_id)]},
                 "visitor_type": "regular",
                 "is_active": True,
+                "$or": [
+                    {"created_by": {"$in": owner_ids}},
+                    {
+                        **owner_access_filter,
+                        "created_by_role": "guard",
+                        "approval_status": "approved",
+                        "qr_validity_hours": None,
+                        "pass_type": {"$ne": "temporary"},
+                    },
+                ],
             }
         )
         .sort("created_at", -1)
