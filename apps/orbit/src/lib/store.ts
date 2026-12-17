@@ -19,9 +19,10 @@ interface User {
   created_at: string;
 }
 
-interface Visit {
+export interface Visit {
   id: string;
   _id?: string;
+  source_record_type?: "visit" | "regular_visitor";
   visitor_id?: string | null;
   name_snapshot?: string;
   name?: string;
@@ -30,10 +31,15 @@ interface Visit {
   photo_snapshot_url?: string | null;
   photo?: string | null;
   purpose?: string;
+  category?: string | null;
   owner_id?: string;
   guard_id?: string;
-  entry_time?: string;
-  exit_time?: string;
+  entry_time?: string | null;
+  exit_time?: string | null;
+  exit_reason?: string | null;
+  is_current_active?: boolean;
+  is_all_flats?: boolean;
+  target_flat_ids?: string[] | null;
   status: "pending" | "approved" | "rejected" | "auto_approved" | "deleted";
   approval_status?: "pending" | "approved" | "rejected" | "auto_approved" | "deleted";
   created_at: string;

@@ -175,8 +175,12 @@ export const visitsAPI = {
     return normalizeVisitRecord(response.data);
   },
 
-  checkout: async (visitId: string) => {
-    const response = await apiClient.patch(`/visits/${visitId}/checkout`);
+  checkout: async (visitId: string, exitReason?: string) => {
+    const response = await apiClient.patch<{
+      exit_time: string;
+      exit_reason: string | null;
+      is_current_active: boolean;
+    }>(`/visits/${visitId}/checkout`, exitReason ? { exit_reason: exitReason } : undefined);
     return response.data;
   },
 

@@ -8,8 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 /** Parse backend datetime string as UTC (backend stores naive ISO without 'Z') */
 const parseUTCDate = (s: string): Date => {
   if (!s) return new Date();
-  const normalized =
-    s.endsWith("Z") || s.includes("+") || /\d{2}:\d{2}$/.test(s.slice(-6)) ? s : s + "Z";
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : s + "Z";
   return new Date(normalized);
 };
 

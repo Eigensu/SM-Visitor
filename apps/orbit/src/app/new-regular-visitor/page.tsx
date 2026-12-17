@@ -54,6 +54,7 @@ function RegularVisitorContent() {
     phone: "",
     owner_id: "",
     default_purpose: "",
+    category: "other",
     validity_hours: "24",
     id_card_type: "aadhaar",
     id_card_number: "",
@@ -75,6 +76,7 @@ function RegularVisitorContent() {
       owner_id:
         record.raw.owner_id || record.raw.assigned_owner_id || record.raw.flat_id || prev.owner_id,
       default_purpose: record.purpose || prev.default_purpose,
+      category: record.raw.category === "supervisor" ? "supervisor" : "other",
       validity_hours:
         isGuestMode && record.raw.qr_validity_hours
           ? String(record.raw.qr_validity_hours)
@@ -289,6 +291,8 @@ function RegularVisitorContent() {
 
       if (isGuestMode) {
         data.append("qr_validity_hours", formData.validity_hours);
+      } else {
+        data.append("category", formData.category);
       }
 
       if (photoBlob) {
@@ -393,6 +397,23 @@ function RegularVisitorContent() {
                 }
               />
               {!isLookupLoading && renderMatches(phoneMatches)}
+
+              {!isGuestMode && (
+                <div className="space-y-1.5">
+                  <label htmlFor="staff-category" className="text-sm font-medium text-foreground">
+                    Staff Category
+                  </label>
+                  <select
+                    id="staff-category"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full rounded-lg border border-border bg-background px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    <option value="other">Other Staff</option>
+                    <option value="supervisor">Supervisor</option>
+                  </select>
+                </div>
+              )}
 
               {isGuestMode && (
                 <div className="space-y-1.5 pt-2">

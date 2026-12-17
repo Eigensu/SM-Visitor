@@ -100,11 +100,16 @@ class StartVisitNewRequest(BaseModel):
     id_photo_url: Optional[str] = None
 
 
+class CheckoutVisitRequest(BaseModel):
+    exit_reason: Optional[str] = Field(None, max_length=500)
+
+
 class VisitResponse(BaseModel):
     id: str
     visitor_id: Optional[str]
     source_record_type: Optional[str] = None
     visitor_type: Optional[str] = None
+    category: Optional[str] = None
     name_snapshot: str
     phone_snapshot: Optional[str]
     photo_snapshot_url: Optional[str]  # Made optional to handle temp QR codes
@@ -114,6 +119,7 @@ class VisitResponse(BaseModel):
     guard_name: Optional[str] = None
     entry_time: Optional[datetime]
     exit_time: Optional[datetime]
+    exit_reason: Optional[str] = None
     # Computed from the same current-day lifecycle boundary used by Orbit.
     # This prevents legacy history without exit_time from being called active.
     is_current_active: bool = False
@@ -159,6 +165,7 @@ def map_visit_to_response(v: dict) -> VisitResponse:
         visitor_id=v.get("visitor_id"),
         source_record_type="visit",
         visitor_type="regular" if v.get("visitor_id") else "guest",
+        category=v.get("category"),
         name_snapshot=v["name_snapshot"],
         phone_snapshot=v.get("phone_snapshot"),
         photo_snapshot_url=v.get("photo_snapshot_url"),
@@ -167,6 +174,7 @@ def map_visit_to_response(v: dict) -> VisitResponse:
         guard_id=v["guard_id"],
         entry_time=v.get("entry_time"),
         exit_time=v.get("exit_time"),
+        exit_reason=v.get("exit_reason"),
         is_current_active=is_current_active,
         status=status,
         approval_status=status,
@@ -204,6 +212,7 @@ def map_regular_visitor_to_today_response(visitor: dict) -> VisitResponse:
         # they are temporary guest passes rather than permanent staff entries.
         # Orbit needs this distinction to keep guest/staff counts correct.
         visitor_type="guest" if is_temporary_guest else "regular",
+        category=visitor.get("category"),
         name_snapshot=visitor.get("name") or "Unknown",
         phone_snapshot=visitor.get("phone"),
         photo_snapshot_url=visitor.get("photo_url"),
@@ -231,7 +240,7 @@ def map_regular_visitor_to_today_response(visitor: dict) -> VisitResponse:
 
 def classify_regular_visitor_record(visitor: dict) -> str:
     """Classify a regular visitor using stored registration fields, not label text."""
-    staff_categories = {"maid", "cook", "driver", "delivery"}
+    staff_categories = {"maid", "cook", "driver", "delivery", "supervisor"}
     category = (visitor.get("category") or "").lower()
     if category in staff_categories:
         return "staff"
@@ -521,12 +530,12 @@ async def start_visit(
 
             visit_doc = {
                 "visitor_id": str(visitor["_id"]),
+                "category": visitor.get("category"),
                 "name_snapshot": visitor["name"],
                 "phone_snapshot": visitor.get("phone"),
                 "photo_snapshot_url": normalize_photo_ref(visitor["photo_url"]),
                 "id_photo_url": normalize_photo_ref(visitor.get("id_card_photo_url")),
-                "purpose": qr_request.purpose
-                or visitor.get("default_purpose", "Visit"),
+                "purpose": qr_request.purpose or visitor.get("default_purpose") or "Visit",
                 "owner_id": (
                     target_flat_ids[0] if target_flat_ids else qr_request.owner_id
                 ),
@@ -1073,7 +1082,9 @@ async def get_todays_visits(
 
 @router.patch("/{visit_id}/checkout", response_model=VisitResponse)
 async def checkout_visit(
-    visit_id: str, _current_user: dict = Depends(get_current_guard)
+    visit_id: str,
+    request: Optional[CheckoutVisitRequest] = None,
+    _current_user: dict = Depends(get_current_guard),
 ):
     """
     Checkout a visit (set exit time)
@@ -1105,12 +1116,22 @@ async def checkout_visit(
             status_code=status.HTTP_409_CONFLICT, detail="Visit already checked out"
         )
 
-    # Match the active state as part of the update. This makes checkout safe
-    # when two guards submit it at the same time and preserves the first exit time.
+    checkout_fields: dict[str, datetime | str] = {}
+    if visit.get("category") == "supervisor":
+        exit_reason = (request.exit_reason or "").strip() if request else ""
+        if not exit_reason:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An exit reason is required for supervisors",
+            )
+        checkout_fields["exit_reason"] = exit_reason
+
+    # Match the active state so the first checkout keeps its original time and reason.
     checkout_time = get_utc_now()
+    checkout_fields.update(exit_time=checkout_time, updated_at=checkout_time)
     updated_visit = await visits.find_one_and_update(
         {"_id": ObjectId(visit_id), "entry_time": {"$ne": None}, "exit_time": None},
-        {"$set": {"exit_time": checkout_time, "updated_at": checkout_time}},
+        {"$set": checkout_fields},
         return_document=ReturnDocument.AFTER,
     )
 
@@ -1843,6 +1864,7 @@ async def get_visit_details(
     return {
         "id": str(visit["_id"]),
         "visitor_id": visit.get("visitor_id"),
+        "category": visit.get("category"),
         "name_snapshot": visit["name_snapshot"],
         "phone_snapshot": visit.get("phone_snapshot"),
         "photo_snapshot_url": to_delivery_url(visit["photo_snapshot_url"]),
@@ -1852,6 +1874,7 @@ async def get_visit_details(
         "guard_name": visit.get("guard_name", "Unknown Guard"),
         "entry_time": entry_time.isoformat() if isinstance(entry_time, datetime) else None,
         "exit_time": exit_time.isoformat() if isinstance(exit_time, datetime) else None,
+        "exit_reason": visit.get("exit_reason"),
         "status": visit["status"],
         "qr_token": visit.get("qr_token"),
         "id_type": visit.get("id_type"),

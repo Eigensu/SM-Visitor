@@ -228,6 +228,16 @@ export function RecordDetailsModal({ record, open, onClose }: RecordDetailsModal
                       {record.exitTime ? formatTime(record.exitTime) : "N/A"}
                     </p>
                   </div>
+                  {record.exitReason && (
+                    <div className="md:col-span-2">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Exit Reason
+                      </p>
+                      <p className="mt-1 break-words text-sm text-foreground">
+                        {record.exitReason}
+                      </p>
+                    </div>
+                  )}
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       Status
