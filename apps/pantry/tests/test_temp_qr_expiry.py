@@ -136,14 +136,17 @@ async def start_with(temp_qr):
     )
 
 
-async def test_start_visit_admits_guest_with_valid_temp_qr(temp_qrs):
-    """The reported failure: Submit Entry on a valid guest QR returned a 500."""
-    qr = make_temp_qr(naive_utc_in(hours=3))
+@pytest.mark.parametrize(
+    ("guest_name", "expected_name"), [("alok saini", "alok saini"), (None, "Guest")]
+)
+async def test_start_visit_admits_guest_with_valid_temp_qr(temp_qrs, guest_name, expected_name):
+    """Submit Entry works whether the owner supplied a guest name or left it blank."""
+    qr = make_temp_qr(naive_utc_in(hours=3), guest_name=guest_name)
     collection, visits = temp_qrs(qr)
 
     visit = await start_with(qr)
 
-    assert visit.name_snapshot == "alok saini"
+    assert visit.name_snapshot == expected_name
     assert visit.status == "auto_approved"
     assert len(visits.docs) == 1
     # The one-time QR is consumed by a successful entry.
@@ -176,10 +179,13 @@ async def test_start_visit_rejects_already_used_temp_qr(temp_qrs):
     assert visits.docs == {}
 
 
-async def test_qr_scan_reports_expiry_with_a_utc_offset(temp_qrs):
+@pytest.mark.parametrize(
+    ("guest_name", "expected_name"), [("alok saini", "alok saini"), (None, "Guest")]
+)
+async def test_qr_scan_reports_guest_and_expiry(temp_qrs, guest_name, expected_name):
     """Without an offset the app reads the UTC time as local ("Valid Until")."""
     expires = naive_utc_in(hours=3)
-    qr = make_temp_qr(expires)
+    qr = make_temp_qr(expires, guest_name=guest_name)
     temp_qrs(qr)
 
     response = await visits_router.scan_qr_code(
@@ -188,6 +194,7 @@ async def test_qr_scan_reports_expiry_with_a_utc_offset(temp_qrs):
     )
 
     assert response.valid is True
+    assert response.visitor_data["name"] == expected_name
     sent = datetime.fromisoformat(response.visitor_data["expires_at"])
     assert sent.tzinfo is not None
     assert sent == expires.replace(tzinfo=timezone.utc)

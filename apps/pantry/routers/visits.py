@@ -405,7 +405,7 @@ async def scan_qr_code(
             auto_approve=True,
             visitor_data={
                 "temp_qr_id": str(temp_qr["_id"]),
-                "name": temp_qr.get("guest_name", "Guest"),
+                "name": temp_qr.get("guest_name") or "Guest",
                 "owner_id": temp_qr["owner_id"],
                 "purpose": "Guest visit",
                 "visitor_type": "temporary",
@@ -591,7 +591,7 @@ async def start_visit(
 
             visit_doc = {
                 "visitor_id": None,
-                "name_snapshot": temp_qr.get("guest_name", "Guest"),
+                "name_snapshot": temp_qr.get("guest_name") or "Guest",
                 "phone_snapshot": None,
                 "photo_snapshot_url": None,
                 "purpose": "Guest visit",
