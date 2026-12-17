@@ -1342,7 +1342,7 @@ async def get_pending_visits(
 async def get_history_visits(
     current_user: dict = Depends(get_current_owner), db=Depends(get_database)
 ):
-    """Get all approved and rejected visits for the current owner"""
+    """Get completed approval decisions for visits that target the owner's flat."""
     visits_collection = get_visits_collection()
     user_id = current_user.get("user_id")
     if not isinstance(user_id, str) or not user_id:
@@ -1352,8 +1352,10 @@ async def get_history_visits(
         )
     flat_id = await get_owner_flat_id(user_id, db)
 
-    # Get all visits that are NOT pending
-    query = {"owner_id": flat_id, "status": {"$in": ["approved", "rejected"]}}
+    query = {
+        "$or": [{"owner_id": flat_id}, {"target_flat_ids": flat_id}],
+        "status": {"$in": ["approved", "auto_approved", "rejected"]},
+    }
 
     visits = []
     async for visit in visits_collection.find(query).sort("created_at", -1).limit(1000):
