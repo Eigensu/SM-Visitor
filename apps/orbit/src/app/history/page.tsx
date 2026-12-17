@@ -6,61 +6,33 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Modal } from "@sm-visitor/ui";
-import { StatusBadge } from "@sm-visitor/ui";
-import { Spinner } from "@sm-visitor/ui";
+import { Button, Input, Modal, Spinner, StatusBadge } from "@sm-visitor/ui";
 import { GlassCard } from "@/components/GlassCard";
 import { visitsAPI } from "@/lib/api";
 import { formatTime } from "@/lib/utils";
-import { useStore } from "@/lib/store";
+import { useStore, type Visit } from "@/lib/store";
 import toast from "react-hot-toast";
 import { ArrowLeft, Search } from "lucide-react";
 import SecureImage from "@/components/ui/SecureImage";
 import { RecordDetailsModal } from "@/components/RecordDetailsModal";
 import { fetchOrbitRecordDetails, type OrbitRecordDetails } from "@/lib/record-details";
 
-interface Visit {
-  id: string;
-  _id?: string;
-  source_record_type?: "visit" | "regular_visitor";
-  visitor_id?: string | null;
-  name_snapshot?: string;
-  name?: string;
-  phone_snapshot?: string | null;
-  phone?: string | null;
-  photo_snapshot_url?: string | null;
-  photo?: string | null;
-  purpose?: string;
-  owner_id?: string;
-  guard_id?: string;
-  guard_name?: string;
-  entry_time?: string;
-  exit_time?: string;
-  is_current_active?: boolean;
-  status: "pending" | "approved" | "rejected" | "auto_approved" | "deleted";
-  is_all_flats?: boolean;
-  valid_flats?: string[];
-  target_flat_ids?: string[];
-  id_type?: string;
-  id_number?: string;
-  id_photo_url?: string;
-  created_at: string;
-}
-
 export default function HistoryPage() {
   const router = useRouter();
   const { todayVisits, setTodayVisits } = useStore();
-  const [filteredVisits, setFilteredVisits] = useState<Visit[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
   const [selectedVisit, setSelectedVisit] = useState<OrbitRecordDetails | null>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
-  const [checkoutVisit, setCheckoutVisit] = useState<Visit | null>(null);
-  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [checkingOutVisitId, setCheckingOutVisitId] = useState<string | null>(null);
+  const [supervisorExit, setSupervisorExit] = useState<Visit | null>(null);
+  const [exitReason, setExitReason] = useState("");
 
   const isActiveVisit = (visit: Visit) =>
-    visit.source_record_type !== "regular_visitor" && visit.is_current_active === true;
+    visit.source_record_type !== "regular_visitor" &&
+    visit.is_current_active === true &&
+    !visit.exit_time;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -71,10 +43,6 @@ export default function HistoryPage() {
   useEffect(() => {
     fetchVisits();
   }, []);
-
-  useEffect(() => {
-    filterVisits();
-  }, [todayVisits, searchQuery, statusFilter]);
 
   const fetchVisits = async () => {
     try {
@@ -88,22 +56,12 @@ export default function HistoryPage() {
     }
   };
 
-  const filterVisits = () => {
-    let filtered = [...todayVisits];
-    if (searchQuery) {
-      filtered = filtered.filter((v) =>
-        (v.name || v.name_snapshot || "").toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-    if (statusFilter !== "all") {
-      if (statusFilter === "active") {
-        filtered = filtered.filter(isActiveVisit);
-      } else {
-        filtered = filtered.filter((v) => v.status === statusFilter);
-      }
-    }
-    setFilteredVisits(filtered);
-  };
+  const search = searchQuery.toLowerCase();
+  const filteredVisits = todayVisits.filter((visit) => {
+    if (!(visit.name || visit.name_snapshot || "").toLowerCase().includes(search)) return false;
+    if (statusFilter === "active") return isActiveVisit(visit);
+    return statusFilter === "all" || visit.status === statusFilter;
+  });
 
   const handleViewDetails = async (visit: Visit) => {
     setIsLoadingDetails(true);
@@ -121,27 +79,40 @@ export default function HistoryPage() {
     }
   };
 
-  const handleCheckout = async () => {
-    if (!checkoutVisit) return;
+  const handleCheckout = async (visitId: string, reason?: string) => {
+    setCheckingOutVisitId(visitId);
     try {
-      setIsCheckingOut(true);
-      const updatedVisit = await visitsAPI.checkout(checkoutVisit.id);
-      setTodayVisits(
-        todayVisits.map((visit) =>
-          visit.id === checkoutVisit.id ? { ...visit, exit_time: updatedVisit.exit_time } : visit
-        )
+      const { exit_time, exit_reason, is_current_active } = await visitsAPI.checkout(
+        visitId,
+        reason
       );
-      setCheckoutVisit(null);
-      toast.success("Visitor checked out successfully!");
+      setTodayVisits(
+        useStore
+          .getState()
+          .todayVisits.map((visit) =>
+            visit.id === visitId ? { ...visit, exit_time, exit_reason, is_current_active } : visit
+          )
+      );
+      setSupervisorExit(null);
+      toast.success("Exit time recorded");
     } catch (error: any) {
       if (error.response?.status === 409) {
-        setCheckoutVisit(null);
-        void fetchVisits();
+        setSupervisorExit(null);
+        await fetchVisits();
       }
-      toast.error(error.response?.data?.detail || "Failed to checkout visitor");
+      toast.error(error.response?.data?.detail || "Failed to record exit time");
     } finally {
-      setIsCheckingOut(false);
+      setCheckingOutVisitId(null);
     }
+  };
+
+  const handleExit = (visit: Visit) => {
+    if (visit.category === "supervisor") {
+      setExitReason("");
+      setSupervisorExit(visit);
+      return;
+    }
+    void handleCheckout(visit.id);
   };
 
   const handleCancel = async (visitId: string) => {
@@ -257,7 +228,7 @@ export default function HistoryPage() {
                     alt={visit.name_snapshot}
                     className="h-16 w-16 rounded-full border-2 border-gray-200 object-cover"
                   />
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2">
@@ -278,13 +249,21 @@ export default function HistoryPage() {
                             : visit.target_flat_ids?.join(", ") || visit.owner_id}
                         </p>
                         <p className="text-sm text-gray-600">{visit.purpose}</p>
+                        {visit.category === "supervisor" && (
+                          <p className="text-sm font-medium text-gray-600">Supervisor</p>
+                        )}
                       </div>
                       <StatusBadge status={visit.status} />
                     </div>
-                    <div className="mt-2 flex items-center gap-4 text-sm text-gray-500">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
                       <span>Entry: {visit.entry_time ? formatTime(visit.entry_time) : "N/A"}</span>
-                      {visit.exit_time && <span>Exit: {formatTime(visit.exit_time)}</span>}
+                      <span>Exit: {visit.exit_time ? formatTime(visit.exit_time) : "—"}</span>
                     </div>
+                    {visit.exit_reason && (
+                      <p className="mt-1 text-sm text-gray-500 break-words">
+                        Exit reason: {visit.exit_reason}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-col gap-2">
                     <Button
@@ -296,8 +275,13 @@ export default function HistoryPage() {
                       {isLoadingDetails ? "..." : "Details"}
                     </Button>
                     {isActiveVisit(visit) && (
-                      <Button onClick={() => setCheckoutVisit(visit)} size="sm">
-                        OUT
+                      <Button
+                        onClick={() => handleExit(visit)}
+                        size="sm"
+                        disabled={checkingOutVisitId !== null}
+                        isLoading={checkingOutVisitId === visit.id}
+                      >
+                        Exit
                       </Button>
                     )}
                     {visit.status === "pending" && (
@@ -320,37 +304,53 @@ export default function HistoryPage() {
         onClose={() => setSelectedVisit(null)}
       />
 
-      <Modal
-        isOpen={checkoutVisit !== null}
-        onClose={() => !isCheckingOut && setCheckoutVisit(null)}
-        title="Mark visitor as checked out?"
-        size="sm"
-      >
-        <div className="space-y-5">
-          <div className="space-y-1 text-sm text-gray-600">
-            <p>
-              <span className="font-medium text-gray-900">Visitor:</span>{" "}
-              {checkoutVisit?.name_snapshot}
-            </p>
-            <p>
-              <span className="font-medium text-gray-900">Entry time:</span>{" "}
-              {checkoutVisit?.entry_time ? formatTime(checkoutVisit.entry_time) : "N/A"}
-            </p>
-          </div>
-          <div className="flex justify-end gap-3">
-            <Button
-              variant="secondary"
-              onClick={() => setCheckoutVisit(null)}
-              disabled={isCheckingOut}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleCheckout} isLoading={isCheckingOut}>
-              Confirm OUT
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      {supervisorExit && (
+        <Modal
+          isOpen
+          onClose={() => checkingOutVisitId === null && setSupervisorExit(null)}
+          title="Record supervisor exit"
+          size="sm"
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (exitReason.trim() && checkingOutVisitId === null) {
+                void handleCheckout(supervisorExit.id, exitReason.trim());
+              }
+            }}
+          >
+            <p className="text-sm font-medium text-foreground">{supervisorExit.name_snapshot}</p>
+            <Input
+              label="Exit reason"
+              aria-label="Exit reason"
+              value={exitReason}
+              onChange={(event) => setExitReason(event.target.value)}
+              maxLength={500}
+              required
+              disabled={checkingOutVisitId !== null}
+              autoFocus
+            />
+            <div className="flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setSupervisorExit(null)}
+                disabled={checkingOutVisitId !== null}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={!exitReason.trim()}
+                isLoading={checkingOutVisitId !== null}
+              >
+                Record exit
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

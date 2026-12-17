@@ -19,6 +19,7 @@ export interface OrbitRecordDetails {
   approvedAt: string;
   entryTime: string;
   exitTime: string;
+  exitReason: string;
   status: string;
   qrToken: string;
   qrValidityHours: string;
@@ -59,9 +60,10 @@ export const normalizeOrbitRecordDetails = (record: any): OrbitRecordDetails => 
   const sourceRecordType = (record?.source_record_type ||
     record?.sourceRecordType ||
     "visit") as OrbitRecordSource;
+  const category = toText(record?.category, "");
   const visitorType = toText(
     record?.visitor_type || record?.visitorType,
-    sourceRecordType === "visit" ? "guest" : "regular"
+    sourceRecordType === "regular_visitor" || category === "supervisor" ? "regular" : "guest"
   );
   const fullName = toText(
     record?.name_snapshot || record?.name || record?.fullName || record?.visitor_name,
@@ -98,6 +100,7 @@ export const normalizeOrbitRecordDetails = (record: any): OrbitRecordDetails => 
   const approvedAt = toText(record?.approved_at || record?.approvedAt, "");
   const entryTime = toText(record?.entry_time || record?.entryTime, "");
   const exitTime = toText(record?.exit_time || record?.exitTime, "");
+  const exitReason = toText(record?.exit_reason || record?.exitReason, "");
   const status = toText(
     record?.status || record?.approval_status || record?.approvalStatus,
     "pending"
@@ -107,8 +110,10 @@ export const normalizeOrbitRecordDetails = (record: any): OrbitRecordDetails => 
   const qrExpiresAt = toText(record?.qr_expires_at || record?.qrExpiresAt, "");
   const vehicleNumber = toText(record?.vehicle_number || record?.vehicleNumber, "");
   const vehicleType = toText(record?.vehicle_type || record?.vehicleType, "");
-  const category = toText(record?.category, "");
-  const categoryLabel = toText(record?.category_label || record?.categoryLabel, "");
+  const categoryLabel = toText(
+    record?.category_label || record?.categoryLabel,
+    category === "supervisor" ? "Supervisor" : ""
+  );
   const isAllFlats = Boolean(record?.is_all_flats || record?.isAllFlats);
   const validFlats = toList(record?.valid_flats || record?.validFlats);
   const targetFlatIds = toList(record?.target_flat_ids || record?.targetFlatIds);
@@ -131,6 +136,7 @@ export const normalizeOrbitRecordDetails = (record: any): OrbitRecordDetails => 
     approvedAt,
     entryTime,
     exitTime,
+    exitReason,
     status,
     qrToken,
     qrValidityHours,

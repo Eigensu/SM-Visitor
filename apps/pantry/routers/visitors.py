@@ -40,7 +40,7 @@ class CreateRegularVisitorRequest(BaseModel):
 
     # Category
     category: str = Field(
-        default="other", pattern="^(maid|cook|driver|delivery|other)$"
+        default="other", pattern="^(maid|cook|driver|delivery|supervisor|other)$"
     )
 
     # Schedule fields
@@ -88,6 +88,7 @@ def get_category_label(category: str) -> str:
         "cook": "Cook",
         "driver": "Driver",
         "delivery": "Delivery",
+        "supervisor": "Supervisor",
         "other": "Other Staff",
     }
     return mapping.get(category, "Staff")
@@ -732,6 +733,7 @@ async def approve_regular_visitor(
     owner_flat_id = await get_current_owner_flat_id(current_user)
     visit_doc = {
         "visitor_id": visitor_id,
+        "category": updated_visitor.get("category"),
         "name_snapshot": updated_visitor["name"],
         "phone_snapshot": updated_visitor.get("phone"),
         "photo_snapshot_url": normalize_photo_ref(updated_visitor.get("photo_url")),
