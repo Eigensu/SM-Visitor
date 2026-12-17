@@ -13,7 +13,7 @@ from database import get_temporary_qr_collection, get_database
 from middleware.auth import get_current_owner, get_current_guard
 from utils.jwt_utils import create_qr_token, decode_qr_token
 from utils.qr_utils import generate_qr_image_with_details
-from utils.time_utils import get_ist_now, get_utc_now
+from utils.time_utils import get_ist_now, get_utc_now, normalize_datetime
 
 
 router = APIRouter(prefix="/temp-qr", tags=["Temporary QR"])
@@ -203,7 +203,8 @@ async def validate_temporary_qr(token: str):
         return ValidateTemporaryQRResponse(valid=False, error="QR code already used")
 
     # Check expiry
-    if get_utc_now() > temp_qr["expires_at"]:
+    # MongoDB returns naive datetimes, so normalise before comparing.
+    if get_utc_now() > normalize_datetime(temp_qr["expires_at"]):
         return ValidateTemporaryQRResponse(valid=False, error="QR code expired")
 
     return ValidateTemporaryQRResponse(
@@ -274,7 +275,8 @@ async def list_temporary_qrs(current_user: dict = Depends(get_current_owner)):
             "guest_name": qr.get("guest_name"),
             "expires_at": qr["expires_at"],
             "used_at": qr.get("used_at"),
-            "is_active": qr.get("used_at") is None and get_utc_now() < qr["expires_at"],
+            "is_active": qr.get("used_at") is None
+            and get_utc_now() < normalize_datetime(qr["expires_at"]),
             "created_at": qr["created_at"],
         }
         for qr in temp_qrs
